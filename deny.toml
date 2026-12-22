@@ -13,6 +13,11 @@ allow = [
   "CC0-1.0",
   "Zlib",
 ]
+# Build-time dependencies of restate-sdk's schema generator (typify).
+exceptions = [
+  { crate = "borrow-or-share@0.2.4", allow = ["MIT-0"] },
+  { crate = "version-ranges@0.1.3", allow = ["MPL-2.0"] },
+]
 
 [bans]
 multiple-versions = "warn"

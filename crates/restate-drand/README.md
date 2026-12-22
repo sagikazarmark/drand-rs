@@ -60,18 +60,17 @@ types (`tower-reqwest`, or `tower-worker-fetch` on Cloudflare Workers); any othe
 `drand::client::HttpTransport`. With `default-features = false` and no `reqwest` feature, reqwest is not
 compiled at all (then `http_transport` is mandatory).
 
-The API exposes `drand` (re-exported), `restate-sdk` 0.12 and `restate-ext` 0.3 types, so a breaking upgrade of any
+The API exposes `drand` (re-exported), `restate-sdk` 0.14 and `restate-ext` 0.6 types, so a breaking upgrade of any
 of them is a breaking release of this crate.
 
 ## WebAssembly (Cloudflare Workers)
 
 It builds for `wasm32-unknown-unknown`, where the drand client runs on the JS host's `fetch` and timers (no
-tokio, and the TLS features do nothing). `restate-sdk` needs `default-features = false` there, and its JWT
-dependency needs getrandom's JS backend:
+tokio, and the TLS features do nothing). Disable the SDK's default features on this target. The SDK
+enables getrandom's JS backend automatically:
 
 ```toml
-restate-sdk = { version = "0.12", default-features = false }
-getrandom = { version = "0.2", features = ["js"] }
+restate-sdk = { version = "0.14", default-features = false }
 ```
 
 ## Tests
