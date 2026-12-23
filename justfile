@@ -1,3 +1,6 @@
+# The demo app: `just demo <recipe>`, or `just <recipe>` in demo/.
+mod demo
+
 # `native-tls` adds no API and needs system OpenSSL (openssl-sys) on Linux,
 # which the dev shell lacks, so feature matrices skip it.
 hack := "--workspace --exclude-features native-tls"
@@ -14,7 +17,15 @@ default:
     @just --list --unsorted
 
 # Run all CI jobs.
-ci: fmt check clippy test package doc build audit deny
+ci: fmt check clippy test package doc build audit deny demo::test demo::build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! devenv processes status demo:serve >/dev/null 2>&1; then
+        devenv up -d demo:serve
+        trap 'devenv down' EXIT
+    fi
+    devenv processes wait
+    devenv shell -- just demo e2e
 
 # Build the workspace.
 build:

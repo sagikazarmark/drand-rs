@@ -7,6 +7,10 @@
 
 **Fetch and strictly verify [drand](https://drand.love) randomness beacons in Rust.**
 
+The [browser demo](demo/) follows live Quicknet and Default rounds. Look up a
+past beacon or edit a signature to try the Rust verifier in WebAssembly.
+Run `devenv up demo:serve` to start the explorer locally.
+
 | Crate | | |
 |---|---|---|
 | [`drand`](crates/drand) | A `no_std`/wasm verifier core (chain parameters, round arithmetic, v1/v2 beacon parsing, strict BLS verification) plus an async multi-relay client. | [![crates.io](https://img.shields.io/crates/v/drand?style=flat-square)](https://crates.io/crates/drand) [![docs.rs](https://img.shields.io/docsrs/drand?style=flat-square)](https://docs.rs/drand) |
