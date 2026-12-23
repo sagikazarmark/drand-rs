@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "drand"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ark-bls12-381",
  "ark-ec",
@@ -2162,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "restate-drand"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "bytes",
