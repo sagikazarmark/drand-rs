@@ -49,14 +49,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up devenv
+      - &setup-devenv
+        name: Set up devenv
         uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
 
       - name: Bump the version
         run: cargo release version --execute --no-confirm "${{ steps.version.outputs.version }}"
 
       - name: Dry run publish
-        run: cargo publish --dry-run --workspace --locked --allow-dirty
+        run: just package
 
   bump:
     name: Bump
@@ -75,8 +76,7 @@ jobs:
         with:
           persist-credentials: true
 
-      - name: Set up devenv
-        uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+      - *setup-devenv
 
       - name: Set up git
         shell: bash
@@ -118,8 +118,7 @@ jobs:
           ref: ${{ needs.bump.outputs.sha }}
           persist-credentials: false
 
-      - name: Set up devenv
-        uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+      - *setup-devenv
 
       - name: Authenticate to crates.io
         id: auth

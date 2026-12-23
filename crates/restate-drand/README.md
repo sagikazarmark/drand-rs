@@ -75,10 +75,11 @@ restate-sdk = { version = "0.14", default-features = false }
 
 ## Tests
 
-End to end against a real `restate-server` (commit and await, the durable sleep, the fetch budget, cancellation):
+Run `just e2e` in the workspace's `devenv` shell to test against a real `restate-server`
+(commit and await, the durable sleep, the fetch budget, cancellation). To use your own binary:
 
 ```sh
-RESTATE_SERVER_BIN=/path/to/restate-server cargo test -p restate-drand -- --ignored
+RESTATE_SERVER_BIN=/path/to/restate-server cargo test -p restate-drand --test e2e -- --ignored
 ```
 
 ## License

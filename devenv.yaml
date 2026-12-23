@@ -7,6 +7,13 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
+  nix-restate:
+    url: github:sagikazarmark/nix-restate
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+    overlays:
+      - default
   nixpkgs:
     url: github:cachix/devenv-nixpkgs/rolling
   nixpkgs-multiverse:
@@ -18,3 +25,6 @@ inputs:
         follows: nixpkgs
 imports:
   - extras/modules
+nixpkgs:
+  permitted_unfree_packages:
+    - restate-bin
