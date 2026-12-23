@@ -65,6 +65,7 @@ package:
 [env("RUSTDOCFLAGS", "--deny warnings")]
 doc:
     cargo hack doc --workspace --each-feature --no-deps --locked
+    cargo doc --workspace --all-features --target {{ wasm }} --no-deps --locked
     cargo doc {{ no_reqwest }} --no-deps --locked
 
 # Audit Cargo.lock for vulnerable crates.

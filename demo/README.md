@@ -1,71 +1,53 @@
-# drand-rs demo
+# drand-rs randomness explorer
 
-The randomness explorer is a standalone Dioxus workspace. The browser runs
-the local [`drand`](../crates/drand) crate in WebAssembly, fetching from public
-relays and verifying each beacon against the selected chain’s built-in key.
-Cloudflare serves static assets only.
+**Use [drand-rs](../README.md) to verify public randomness in your browser.**
 
-Quicknet publishes every three seconds and Default every thirty. The 16 × 16
-grid shows the 256 bits of verified randomness, most significant bit first.
-Look up a round or pause the feed to inspect it. Editing the signature pins
-the round, so an incoming beacon cannot replace your input. **Reset** restores
-the signature and **Go live** resumes the feed. If the relays are unavailable,
-you can open a signed sample from the crate’s test fixtures.
+Watch live rounds or change one digit of a signature to see what the
+WebAssembly verifier checks. No account or API key is required.
 
-The **Rust examples** tab uses `dioxus-code` to display the same
-[fetch](src/fetch.rs) and [verify](src/verify.rs) functions the app runs.
+[Live demo](https://drand-rs-demo.mark-sagikazar.workers.dev/) · [Project](../README.md) · [Documentation](../crates/drand/README.md) · [API reference](https://docs.rs/drand)
 
-## Development
+[![Quicknet round 30000000 with its verified randomness, bit grid and signature editor](../docs/images/preview.png)](https://drand-rs-demo.mark-sagikazar.workers.dev/)
 
-From the repository root, run `devenv up demo:serve`. The first available
-port starting at 8080 is used. The [devenv module](_devenv.nix) starts
-`dx serve` and a Tailwind + daisyUI watcher. It supplies Rust, the wasm target,
-`dx`, `wasm-bindgen`, Node.js, npm and the Playwright browsers.
+## Try it
 
-In the devenv shell:
+1. Open the [explorer](https://drand-rs-demo.mark-sagikazar.workers.dev/).
+   Quicknet publishes a new round every three seconds.
+2. Enter `1000` and select **Look up**. The round stays fixed, and the
+   verified randomness starts with `fe290bec`.
+3. Change one digit in **BLS signature** and select **Verify signature**.
+   You'll see **Verification failed**. The grid still shows the original
+   verified value.
+4. Select **Reset**, then **Verify signature**. The original signature
+   passes. Select **Go live** to resume updates.
+5. Switch to **Default · 30s** and expand **Previous signature** to see
+   how a chained beacon refers to the previous round.
 
-```sh
-just demo test           # formatting, wasm Clippy and native tests
-just demo build          # production bundle and Cloudflare Build Output
-just demo e2e            # Chromium tests against the running dx server
-just demo screenshots    # mobile, tablet and desktop PNGs in demo/build/screenshots
+## Run locally
+
+With [devenv](https://devenv.sh/) installed, run this from the repository root:
+
+```bash
+devenv up demo:serve
 ```
 
-For the same startup sequence as CI:
+Open <http://127.0.0.1:8080> once the app compiles. If that port is in use,
+open the URL printed by `dx serve`. Look for a **Verified** round and a
+countdown to the next one.
 
-```sh
-devenv up -d demo:serve
-devenv processes wait
-devenv shell -- just demo e2e
-devenv down
-```
+## How it works
 
-Playwright uses `PLAYWRIGHT_BASE_URL` (default `http://127.0.0.1:8080`).
-The readiness check waits for `dx` to finish compiling. Tests set the browser
-clock and intercept relay requests with [signed fixtures](../crates/drand/tests/data)
-so the actual wasm verifier runs without depending on external services.
-Reports are written to `demo/build/playwright`.
+The Dioxus app fetches beacons directly from public relays. Rust code in
+your browser verifies each signature against the selected chain's built-in
+key. The 16 × 16 grid shows the resulting 256 bits, most significant bit first.
+Cloudflare serves only the static files.
 
-## Deployment
+The **Rust examples** tab shows the same [fetch](src/fetch.rs) and
+[verify](src/verify.rs) functions the app runs. See [the feed](src/feed.rs)
+for how the app switches between live updates and a fixed round.
 
-The [Deploy workflow](../.github/workflows/deploy.yaml) uses Cloudflare STS
-with GitHub OIDC. The account must grant `sagikazarmark/drand-rs:ci.deploy`
-access to deploy `drand-rs-demo`. Pushes to `main` deploy production.
-Human-authored, same-repository pull requests get a named `pr-<number>` preview
-and an updated PR comment. The GitHub environment links to the URL returned
-by Cloudflare.
+## Troubleshooting
 
-Wrangler skips custom builds for assets-only Workers. `just demo prepare-cloudflare`
-therefore installs the locked npm dependencies and builds `demo/dist/public`
-before the CLI runs. `just demo build` also packages the site into
-`demo/.cloudflare/output/v1` and checks that it includes the entry page.
-
-To deploy manually from `demo/` in an authenticated shell:
-
-```sh
-just build
-npm exec -- cf deploy --prebuilt
-```
-
-For a named preview, run `just prepare-cloudflare` followed by
-`npm exec -- cf previews deploy --preview-name my-preview`.
+If no relay returns a verified beacon, select **Open offline sample** to try
+the signature editor with a [signed fixture](../crates/drand/tests/data/).
+The sample is a historical round, independent of the live feed.

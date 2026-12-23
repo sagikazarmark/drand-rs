@@ -2,31 +2,68 @@
 
 [![crates.io](https://img.shields.io/crates/v/drand?style=flat-square)](https://crates.io/crates/drand)
 [![docs.rs](https://img.shields.io/docsrs/drand?style=flat-square)](https://docs.rs/drand)
+[![Rust version](https://img.shields.io/crates/msrv/drand?style=flat-square)](https://crates.io/crates/drand)
 
-**Fetch and strictly verify [drand](https://drand.love) randomness beacons in Rust.**
+**Verify [drand](https://drand.love) randomness beacons offline or fetch them with an async Rust client.**
 
-- A `no_std` + `alloc` core that never reads the clock and builds for `wasm32-unknown-unknown`: chain
-  parameters, round arithmetic, v1/v2 beacon parsing and BLS verification.
-- An async client (`client` feature; native targets on tokio, or `wasm32-unknown-unknown` without it) that asks several relays with hedged requests and
-  returns the first beacon that verifies. Its single-attempt `fetch` fits durable executors (Restate,
-  Temporal): "not yet" and "retryable" are explicit.
-- A deterministic `TestChain` (`test-chain` feature) that signs real beacons, so tests go through the
-  real verification path.
+Part of [drand-rs](https://github.com/sagikazarmark/drand-rs).
+
+## Quick start
+
+Verify a recorded Quicknet beacon in a Rust binary. The default features
+include BLS verification, so this example needs no network access at runtime.
+
+```bash
+cargo add drand hex serde_json
+```
+
+In `src/main.rs`, use the built-in Quicknet key and require round `1000`.
+Parsing a relay response alone does not authenticate it.
 
 ```rust
 use drand::{Beacon, Verifier, chains};
 
-let verifier = Verifier::new(&chains::quicknet())?;
-let beacon: Beacon = serde_json::from_slice(br#"{"round":1000,"signature":"b44679b9a59af2ec876b1a6b1ad52ea9b1615fc3982b19576350f93447cb1125e342b73a8dd2bacbe47e4b6b63ed5e39"}"#)?;
-let verified = verifier.verify_round(1000, &beacon)?;
-println!("{}", hex::encode(verified.randomness()));
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let beacon: Beacon = serde_json::from_str(r#"{
+        "round": 1000,
+        "signature": "b44679b9a59af2ec876b1a6b1ad52ea9b1615fc3982b19576350f93447cb1125e342b73a8dd2bacbe47e4b6b63ed5e39"
+    }"#)?;
+    let verifier = Verifier::new(&chains::quicknet())?;
+    let verified = verifier.verify_round(1000, &beacon)?;
+    println!("{}", hex::encode(verified.randomness()));
+    Ok(())
+}
 ```
+
+```bash
+cargo run
+```
+
+The verified randomness is:
+
+```text
+fe290beca10872ef2fb164d2aa4442de4566183ec51c56ff3cd603d930e54fdd
+```
+
+## Examples
+
+From the [project checkout](https://github.com/sagikazarmark/drand-rs):
+
+| Example | Description | Run |
+|---|---|---|
+| [Verify](examples/verify.rs) | Verify a recorded beacon offline. | `cargo run -p drand --example verify` |
+| [Fetch](examples/fetch.rs) | Fetch the latest Quicknet beacon and wait for the next. | `cargo run -p drand --example fetch --features reqwest,rustls` |
+
+For a native application, follow the [Tokio quick start](https://github.com/sagikazarmark/drand-rs#quick-start).
+The client tries additional relays if a response is slow or invalid and returns
+the first beacon that verifies. Use `wait_for` to wait for a round or `fetch`
+for a single attempt when your executor handles scheduling:
 
 ```rust
 use std::time::Duration;
 use drand::{chains, client::{Client, Fetch}};
 
-let client = Client::builder(chains::quicknet()).build()?; // feature: reqwest
+let client = Client::builder(chains::quicknet()).build()?;
 let latest = client.latest().await?;
 let next = client.wait_for(latest.round() + 1, Duration::from_secs(30)).await?;
 match client.fetch(next.round() + 1).await? {
@@ -36,32 +73,58 @@ match client.fetch(next.round() + 1).await? {
 }
 ```
 
-## Features
+## Feature flags
 
-| Feature | Default | |
+| Feature | Default | Description |
+|---|:---:|---|
+| `bls12-381` | ✅ | Verify BLS12-381 signatures on Quicknet and Default using arkworks. |
+| `default-tls` | ✅ | Use the default `reqwest` TLS backend (rustls) when `reqwest` is enabled. |
+| `std` | | Convert `std::time::SystemTime` to `UnixTime`. |
+| `client` | | Enable `std` and the async client. Without `reqwest`, supply an `HttpTransport`. |
+| `reqwest` | | Enable `client` with `ReqwestTransport`. |
+| `rustls` / `native-tls` | | Select a TLS backend for `ReqwestTransport`. |
+| `tower` | | Enable `client` and wrap a Tower service in `TowerTransport`. |
+| `test-chain` | | Enable `bls12-381` and sign deterministic test beacons with `TestChain`. |
+
+Add `reqwest` to the defaults for a client with HTTPS support. To choose
+a different native TLS backend, disable defaults and explicitly re-enable
+verification in `Cargo.toml`:
+
+```toml
+[dependencies]
+drand = { version = "0.8", default-features = false, features = ["bls12-381", "reqwest", "native-tls"] }
+```
+
+## Platform support
+
+The `no_std` + `alloc` core parses v1 and v2 beacons, calculates round times
+and verifies signatures without reading the clock.
+
+| Platform | Support | Notes |
 |---|---|---|
-| `bls12-381` | yes | Verification of the BLS12-381 schemes (`default`, `quicknet`) via arkworks |
-| `std` | no | `From<std::time::SystemTime>` for `UnixTime` (implied by `client`) |
-| `client` | no | Async multi-relay client: tokio on native targets, the JS host's `fetch` and `setTimeout` on `wasm32-unknown-unknown` (cfg'd out on WASI). Without `reqwest`, `http_transport` is mandatory |
-| `reqwest` | no | The default transport, `ReqwestTransport` (implies `client`); the only place `reqwest` appears |
-| `default-tls` | yes | TLS for `ReqwestTransport`: reqwest's default backend (rustls) |
-| `rustls` / `native-tls` | no | A specific TLS backend for `ReqwestTransport` |
-| `tower` | no | `TowerTransport`: an `HttpTransport` over any `tower::Service` (implies `client`); `tower-reqwest`, `tower-worker-fetch` on Cloudflare Workers, or your own stack |
-| `test-chain` | no | `TestChain`: signs beacons with a key derived from a public seed |
+| Native client | Supported | Requires a Tokio runtime with timers. |
+| Browser | Supported | The [explorer](https://drand-rs-demo.mark-sagikazar.workers.dev/) uses host `fetch`, timers and TLS. |
+| Cloudflare Workers | Unverified | Builds for `wasm32-unknown-unknown` with the same host requirements. |
+| WASI client | Unsupported | Use [`drand::http`](https://docs.rs/drand/latest/drand/http/) with host HTTP APIs. |
 
-The TLS features only matter with `reqwest`; the core stays `no_std` either way. The usual setup is `features =
-["reqwest"]` (with the default `default-tls`). To choose a TLS backend, set `default-features = false` and
-enable `bls12-381`, `reqwest` and `rustls` or `native-tls`. To keep reqwest out of the build entirely, enable
-`client` alone and bring your own transport (below). On `wasm32-unknown-unknown` the JS host does TLS and the
-TLS features do nothing.
+On `wasm32-unknown-unknown`, the client requires single-threaded execution,
+rejects `atomics` builds and leaves TLS to the host.
 
-### Bring your own HTTP client
+## Compatibility
 
-The client sends requests through the `drand::client::HttpTransport` trait: one `http::Request<Bytes>` in, one
-buffered `http::Response<Bytes>` out. Relay selection, hedging, timeouts, response classification and
-verification all happen above it. The default transport, `ReqwestTransport` (feature `reqwest`), is `reqwest`
-without its other default features, so it ignores `HTTPS_PROXY`; wrap your own `reqwest::Client` if you need
-a proxy or custom TLS roots:
+Supported schemes: `pedersen-bls-chained`, `pedersen-bls-unchained` and
+`bls-unchained-g1-rfc9380`. The parser recognizes `bls-bn254-unchained-on-g1`
+(`evmnet`) and the deprecated `bls-unchained-on-g1`, but the verifier rejects both.
+
+## Bring your own HTTP client
+
+An `HttpTransport` takes one `http::Request<Bytes>` and returns one buffered
+`http::Response<Bytes>`. The client handles relay selection, timeouts, response
+classification and verification.
+
+The `reqwest` feature leaves `reqwest`'s system proxy support off. For a proxy
+or custom TLS roots, add `reqwest` 0.13 to your application and pass your
+configured client to `ReqwestTransport::new`:
 
 ```rust
 use drand::client::{Client, ReqwestTransport};
@@ -72,20 +135,18 @@ let client = Client::builder(drand::chains::quicknet())
     .build()?;
 ```
 
-For another backend (a JS host's `fetch`, a `tower` service, an in-memory fake in tests), implement
-`HttpTransport` yourself and enable `client` without `reqwest`: reqwest is then not compiled at all, and
-`build()` fails with `Error::Config` if no transport is set. `ReqwestTransport::new` is the only place `reqwest`
-appears in this crate's API, so a `reqwest` upgrade only affects you if you pass one in.
+To keep `reqwest` out of the build, enable `client` without `reqwest` and
+provide an implementation of [`HttpTransport`](https://docs.rs/drand/latest/drand/client/trait.HttpTransport.html).
+Without a transport, `build()` returns `Error::Config`.
 
-#### tower services
+### Tower services
 
-With the `tower` feature, `TowerTransport` adapts any `tower::Service` that takes an `http::Request<Full<Bytes>>`
-and returns an `http::Response` with a streaming `http_body::Body`. `tower-worker-fetch` on Cloudflare Workers
-accepts any `http_body::Body`, so it fits as is; `tower-reqwest` takes `Request<reqwest::Body>`, so it needs a
-`map_request` in front (below); so does any other service with its own request body type. `TowerTransport`
-clones the service per request, caps the body at the client's limit while reading, and reports the service's
-errors as `TransportErrorKind::Other` (body read errors as `Body`) with the original error as the source.
-Nothing `tower-worker-fetch`-specific is in this crate; it is an ordinary service:
+With the `tower` feature, `TowerTransport` adapts a `tower::Service` that
+accepts `http::Request<Full<Bytes>>` and returns an `http::Response` with a
+streaming `http_body::Body`. It clones the service per request and enforces
+the client's body size limit while reading the response.
+
+On Cloudflare Workers, `tower-worker-fetch` accepts this request type directly:
 
 ```rust
 use drand::client::{Client, TowerTransport};
@@ -96,9 +157,10 @@ let client = Client::builder(drand::chains::quicknet())
     .build()?;
 ```
 
-Over `tower-reqwest` (or any stack whose request body is not `Full<Bytes>`), convert the body first:
+For `tower-reqwest`, convert the request body to `reqwest::Body` first:
 
 ```rust
+use drand::client::TowerTransport;
 use http_body_util::Full;
 use tower::ServiceBuilder;
 use tower_reqwest::HttpClientService;
@@ -109,11 +171,13 @@ let service = ServiceBuilder::new()
 let transport = TowerTransport::new(service);
 ```
 
-A classifier refines the error kind for a service whose error type says more (only diagnostics depend on it;
-the client retries on the same conditions whatever the kind):
+Service errors map to `TransportErrorKind::Other` and body read errors to
+`TransportErrorKind::Body`. Both retain the original error as the source.
+A classifier can refine these diagnostics without changing retry behavior:
 
 ```rust
-use drand::client::TransportErrorKind;
+use drand::client::{TowerTransport, TransportErrorKind};
+use tower_worker_fetch::FetchService;
 
 let transport = TowerTransport::new(FetchService::new()).with_classifier(|e| {
     let e = e.downcast_ref::<tower_worker_fetch::Error>()?;
@@ -121,30 +185,22 @@ let transport = TowerTransport::new(FetchService::new()).with_classifier(|e| {
 });
 ```
 
-No `tower::timeout` layer is needed: the client enforces its per-request timeout above the transport (and on
-Workers, where there is no tokio, `tower::timeout` would panic). Hedging and retries stay in the client too.
+The client enforces its per-request timeout, so you can omit `tower::timeout`.
+On Workers, `tower::timeout` would panic without a Tokio runtime.
 
-The client, `HttpTransport` and their futures are `Send` on every target, `wasm32` included, so they drop into
-`Send`-requiring frameworks (tower, axum, Restate) on Cloudflare Workers too. JS futures are not `Send`, but
-`wasm32-unknown-unknown` is single-threaded: the client wraps its own, and a transport over a JS API wraps
-its with `drand::client::assume_send`.
+The client, `HttpTransport` and their futures are `Send` on every supported
+target. In a custom transport over a JavaScript API, wrap the single-threaded
+JS future with `drand::client::assume_send`.
 
-Supported schemes: `pedersen-bls-chained`, `pedersen-bls-unchained`, `bls-unchained-g1-rfc9380`.
-`bls-bn254-unchained-on-g1` (evmnet) is parsed but not verified yet; the deprecated `bls-unchained-on-g1`
-is reported as unsupported. MSRV: 1.92.
+## Testing offline
 
-## Tests
+Use [`TestChain`](https://docs.rs/drand/latest/drand/struct.TestChain.html)
+to sign reproducible beacons and exercise the real verifier. With `client`,
+pass the chain to `ClientBuilder::test_transport` to run without public relays.
+Anyone with the seed can sign beacons for that chain. Use it only in tests
+and demos.
 
-`cargo test -p drand --features reqwest,tower,test-chain` runs everything offline: real beacons from the live relays are checked
-in under `tests/data`, and client behavior is tested against in-process mock relays and services. The live tests talk to
-every public relay and API version separately (chain info, quicknet and `default` rounds, a future round) and
-are opt-in:
-
-```sh
-cargo test -p drand --features reqwest --test live -- --ignored
-```
-
-## Security
+## Security considerations
 
 - **Trust root.** A `Verifier` is built from a `ChainInfo` that is built in (`chains::*`), parsed against an
   expected chain hash (`ChainInfo::from_json`), or constructed explicitly. Relay-supplied `/info` is never
@@ -165,23 +221,12 @@ cargo test -p drand --features reqwest --test live -- --ignored
   committing to a future round (`Schedule::round_after`), leave at least one period of margin.
 - **Not audited.**
 
-## Compared with other crates
-
-| | drand | [`drand_core`](https://crates.io/crates/drand_core) | [`drand-verify`](https://crates.io/crates/drand-verify) |
-|---|---|---|---|
-| Verification | strict (canonical encodings) | yes | yes |
-| Networking | async, several relays, hedged; or bring your own via `http` | blocking `ureq`, one relay | none |
-| HTTP API | v1 and v2 | v1 | — |
-| `no_std` / wasm core | yes / yes | no / yes | no / yes |
-| Test chain that signs | yes | no | no |
-| evmnet (BN254) | planned | no | no |
-
 ## License
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
 
