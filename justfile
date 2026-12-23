@@ -1,23 +1,22 @@
+set lazy
+set default-list
+set ignore-comments
+
 # The demo app: `just demo <recipe>`, or `just <recipe>` in demo/.
 mod demo
 
-# `native-tls` adds no API and needs system OpenSSL (openssl-sys) on Linux,
-# which the dev shell lacks, so feature matrices skip it.
-hack := "--workspace --exclude-features native-tls"
-
 wasm := "wasm32-unknown-unknown"
+
+# Check native-tls separately: it only changes reqwest's backend and would
+# double the number of feature combinations on both targets.
+powerset := "--workspace --feature-powerset --exclude-features native-tls"
 
 # The client without reqwest (bring-your-own transport, `TowerTransport`): not
 # an `--each-feature` combination, so `clippy`, `test` and `doc` run it explicitly.
 no_reqwest := "-p drand --no-default-features --features client,tower,test-chain"
 
-# List the recipes.
-[private]
-default:
-    @just --list --unsorted
-
 # Run all CI jobs.
-ci: fmt check clippy test package doc build audit deny demo::test demo::build
+ci: fmt check clippy test e2e package doc build audit deny demo::test demo::build
     #!/usr/bin/env bash
     set -euo pipefail
     if ! devenv processes status demo:serve >/dev/null 2>&1; then
@@ -36,38 +35,42 @@ build:
 fmt:
     cargo fmt --all --check
 
-# Check the workspace.
+# Check feature combinations on native and WebAssembly targets.
 check:
-    cargo hack check {{ hack }} --feature-powerset --all-targets --locked
-    cargo hack check {{ hack }} --feature-powerset --target {{ wasm }} --locked
+    cargo hack check {{ powerset }} --all-targets --locked
+    cargo hack check {{ powerset }} --target {{ wasm }} --locked
+    cargo check --workspace --no-default-features --features reqwest,native-tls --all-targets --locked
 
-# Run clippy.
+# Run Clippy.
 clippy:
-    cargo hack clippy {{ hack }} --each-feature --all-targets --locked -- --deny warnings
-    cargo hack clippy {{ hack }} --each-feature --target {{ wasm }} --locked -- --deny warnings
+    cargo hack clippy --workspace --each-feature --all-targets --locked -- --deny warnings
+    cargo hack clippy --workspace --each-feature --target {{ wasm }} --locked -- --deny warnings
     cargo clippy {{ no_reqwest }} --all-targets --locked -- --deny warnings
 
-# Run tests.
+# Run the native test suite.
 test:
-    cargo hack test {{ hack }} --each-feature --locked
+    cargo hack test --workspace --each-feature --locked
     cargo test {{ no_reqwest }} --locked
 
-# `cargo publish` without uploading, as the Release workflow packages: catches files missing from
-# the packages and dev-dependencies that `cargo publish` strips.
-[doc("Build every crate from its packaged sources.")]
-package:
-    cargo publish --dry-run --workspace --locked
+# Run the end-to-end tests against a local Restate server.
+e2e:
+    test -x "${RESTATE_SERVER_BIN:?Run inside devenv or set RESTATE_SERVER_BIN}"
+    cargo test -p restate-drand --test e2e --locked -- --ignored
 
-# Run rustdoc.
+# Build every crate from its packaged sources without uploading.
+package:
+    cargo publish --dry-run --workspace --locked --allow-dirty
+
+# Build the documentation.
 [env("RUSTDOCFLAGS", "--deny warnings")]
 doc:
-    cargo hack doc {{ hack }} --each-feature --no-deps --locked
+    cargo hack doc --workspace --each-feature --no-deps --locked
     cargo doc {{ no_reqwest }} --no-deps --locked
 
-# Audit dependencies for security advisories.
+# Audit Cargo.lock for vulnerable crates.
 audit:
     cargo audit
 
-# Check dependency licenses, bans and sources (advisories are `audit`'s job).
+# Check dependency advisories, bans, licenses and sources.
 deny:
-    cargo deny --locked check bans licenses sources
+    cargo deny --workspace --all-features --locked check
