@@ -2,92 +2,129 @@
 
 [![crates.io](https://img.shields.io/crates/v/restate-drand?style=flat-square)](https://crates.io/crates/restate-drand)
 [![docs.rs](https://img.shields.io/docsrs/restate-drand?style=flat-square)](https://docs.rs/restate-drand)
+[![Rust version](https://img.shields.io/crates/msrv/restate-drand?style=flat-square)](https://crates.io/crates/restate-drand)
 
-**[drand](https://drand.love) randomness in [Restate](https://restate.dev) handlers: commit to a future
-round, wait durably, fetch and verify the beacon.**
+**Commit to a future [drand](https://drand.love) round and wait for its verified beacon in a [Restate](https://restate.dev) handler.**
 
-Keep a `Drand` in your service and pass the handler's context (the example also uses the `hex` crate):
+Part of [drand-rs](https://github.com/sagikazarmark/drand-rs).
+
+## Quick start
+
+In a native Restate service using `restate-sdk` 0.14, add:
+
+```bash
+cargo add restate-drand restate-sdk hex
+```
+
+In `src/lib.rs`, expose separate handlers to choose a round and retrieve its
+randomness. **Store and publish the commitment before the round is due.**
+Your application must supply the stored round to `draw` on every attempt.
 
 ```rust
-use restate_drand::{AwaitError, Drand};
+use restate_drand::{AwaitError, Commitment, Drand, drand};
 use restate_sdk::prelude::*;
 
-struct Lottery {
-    drand: Drand, // Drand::new(drand::client::Client::builder(chains::quicknet()).build()?)
+pub struct Lottery {
+    drand: Drand,
+}
+
+impl Lottery {
+    pub fn quicknet() -> Result<Self, drand::client::Error> {
+        let client = drand::client::Client::builder(drand::chains::quicknet()).build()?;
+        Ok(Self { drand: Drand::new(client) })
+    }
 }
 
 #[restate_sdk::service]
 impl Lottery {
     #[handler]
-    async fn draw(&self, ctx: Context<'_>) -> HandlerResult<String> {
-        let commitment = self.drand.commit_round(&ctx).await?;
-        // … publish the commitment before the round exists …
-        match self.drand.await_beacon(&ctx, commitment.round).await {
-            Ok(beacon) => Ok(hex::encode(beacon.randomness())),
-            // Keep the commitment and await the same round later; never draw again on a new one.
-            Err(e @ AwaitError::Unavailable { .. }) => Ok(format!("try again later: {e}")),
-            Err(e) => Err(e.into_handler_error()),
-        }
+    async fn commit(&self, ctx: Context<'_>) -> HandlerResult<Json<Commitment>> {
+        Ok(Json(self.drand.commit_round(&ctx).await?))
+    }
+
+    #[handler]
+    async fn draw(&self, ctx: Context<'_>, round: Json<u64>) -> HandlerResult<String> {
+        let beacon = self.drand.await_beacon(&ctx, round.into_inner()).await
+            .map_err(AwaitError::into_handler_error)?;
+        Ok(hex::encode(beacon.randomness()))
     }
 }
 ```
 
-- **`commit_round(&ctx)`** reads the clock as a journaled step and commits to the latest round due at
-  `now + lead` (default: two periods). A replay commits to the same round. The `Commitment` is serializable,
-  so it can be published as is.
-- **`await_beacon(&ctx, round)`** sleeps durably until the round is due, then fetches it in a journaled step,
-  retried for the fetch budget (default one minute, set with `with_fetch_budget`). It verifies the journaled beacon against the chain with
-  [`drand`](https://crates.io/crates/drand).
-- **Errors.**
-  - `AwaitError::Unavailable` means no valid beacon arrived within the budget. The round exists, or will: keep
-    the commitment and call `await_beacon` again for the same round. Redrawing on a new round would let a relay
-    that dislikes a published round force a redraw.
-  - `AwaitError::Terminal` is round 0, a cancellation or a failed step: propagate it with `into_handler_error()`.
-    Don't use `?`: the SDK turns any `std::error::Error` into a *retryable* handler error.
-- **Contexts.** It works with all five SDK contexts (`Context`, `ObjectContext`, `SharedObjectContext`,
-  `WorkflowContext`, `SharedWorkflowContext`).
-- **Journal steps.** They are named `drand: clock` and `drand: fetch` (`CLOCK_STEP`, `FETCH_STEP`). The names
-  are part of the journal format: changing them would break the replay of invocations in flight.
+Bind `Lottery::quicknet()?` to your Restate endpoint. `commit` returns a JSON
+object with `round` and `due_at` (Unix milliseconds). Pass the `round` number
+as the JSON body of `draw`. It waits durably and returns 64 hexadecimal digits.
+If you get HTTP 503, retry `draw` with the same number.
 
-## Features
+## Examples
 
-The built-in drand client's default transport is reqwest (`reqwest`, default) with `default-tls` (default,
-reqwest's default backend: rustls), `rustls` or `native-tls`. To pick a TLS backend, set `default-features =
-false` and enable `reqwest` plus one of them. To bring your own HTTP client,
-`.http_transport(ReqwestTransport::new(my_reqwest_client))` wraps a `reqwest::Client` (a proxy, custom roots);
-with the `tower` feature, `.http_transport(TowerTransport::new(service))` takes any `tower::Service` over `http`
-types (`tower-reqwest`, or `tower-worker-fetch` on Cloudflare Workers); any other backend can implement
-`drand::client::HttpTransport`. With `default-features = false` and no `reqwest` feature, reqwest is not
-compiled at all (then `http_transport` is mandatory).
+The [service integration tests](tests/e2e.rs) bind a `Lottery` to a Restate
+endpoint and use a signed test chain to exercise durable sleep, retries and
+cancellation without public relays.
 
-The API exposes `drand` (re-exported), `restate-sdk` 0.14 and `restate-ext` 0.6 types, so a breaking upgrade of any
-of them is a breaking release of this crate.
+## Feature flags
 
-## WebAssembly (Cloudflare Workers)
+The adapter always enables `drand`'s `client` and `bls12-381` features.
 
-It builds for `wasm32-unknown-unknown`, where the drand client runs on the JS host's `fetch` and timers (no
-tokio, and the TLS features do nothing). Disable the SDK's default features on this target. The SDK
-enables getrandom's JS backend automatically:
+| Feature | Default | Description |
+|---|:---:|---|
+| `reqwest` | ✅ | Supply the built-in HTTP transport. |
+| `default-tls` | ✅ | Use the default `reqwest` TLS backend (rustls). |
+| `rustls` / `native-tls` | | Select a TLS backend for `reqwest`. |
+| `tower` | | Adapt a Tower service with `TowerTransport`. |
+
+To select a native TLS backend, disable defaults and enable `reqwest` plus
+`rustls` or `native-tls`. Without `reqwest`, pass a transport to
+`ClientBuilder::http_transport` before calling `build()`. See
+[custom transports](https://github.com/sagikazarmark/drand-rs/tree/main/crates/drand#bring-your-own-http-client)
+for proxy settings, Tower services and Cloudflare Workers.
+
+## Platform support
+
+Native clients run on Tokio. The adapter also builds for single-threaded
+`wasm32-unknown-unknown`, where the host provides `fetch`, timers and TLS.
+For Cloudflare Workers, disable the SDK's default features in `Cargo.toml`.
+The SDK enables the JavaScript backend for `getrandom` automatically.
 
 ```toml
+[dependencies]
 restate-sdk = { version = "0.14", default-features = false }
 ```
 
-## Tests
+## Compatibility
 
-Run `just e2e` in the workspace's `devenv` shell to test against a real `restate-server`
-(commit and await, the durable sleep, the fetch budget, cancellation). To use your own binary:
+The public API exposes the re-exported `drand` crate, `restate-sdk` 0.14 and
+`restate-ext` 0.6. A breaking upgrade of any of these is a breaking change
+for this crate. All five SDK contexts work: `Context`, `ObjectContext`,
+`SharedObjectContext`, `WorkflowContext` and `SharedWorkflowContext`.
 
-```sh
-RESTATE_SERVER_BIN=/path/to/restate-server cargo test -p restate-drand --test e2e -- --ignored
-```
+## Replay and retries
+
+- `commit_round` journals a clock read and chooses the last round due by
+  `now + lead`. The default lead is two chain periods. Replaying the same
+  invocation selects the same round.
+- `await_beacon` sleeps until the round is due, then retries the journaled
+  fetch for up to one minute by default. Change this with `with_fetch_budget`.
+  The handler verifies the journaled beacon again on replay.
+- The step names `drand: clock` (`CLOCK_STEP`) and `drand: fetch` (`FETCH_STEP`)
+  are part of the journal format. Changing them breaks in-flight replays.
+- `AwaitError::into_handler_error` maps `Unavailable` to HTTP 503 and preserves
+  terminal failures, including cancellation and round zero. Using `?` directly
+  on `await_beacon` would make the SDK treat these errors as retryable.
+
+## Security considerations
+
+The example accepts a round from its caller. Only let a trusted caller supply
+it, or check it against the saved commitment. Starting a new `commit` after a
+failed fetch could let a relay force a redraw by withholding a beacon.
+Allow enough time to publish the commitment before the round becomes public.
 
 ## License
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
 

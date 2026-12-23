@@ -1,4 +1,6 @@
+# Keep the browser toolchain, lockfile and WASM profile independent of the libraries.
 [workspace]
+resolver = "3"
 
 [package]
 name = "demo"
@@ -13,16 +15,23 @@ web = ["dioxus/web"]
 
 [dependencies]
 drand = { path = "../crates/drand", features = ["reqwest"] }
+
 dioxus = { version = "0.7", default-features = false, features = [
-    "asset", "document", "hooks", "html", "launch", "macro", "signals",
+    "asset",
+    "document",
+    "hooks",
+    "html",
+    "launch",
+    "macro",
+    "signals",
 ] }
 dioxus-code = "0.1.2"
 gloo-timers = { version = "0.4", features = ["futures"] }
 hex = "0.4"
 js-sys = "0.3"
+serde_json = "1"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Clipboard", "Location", "Navigator", "Window"] }
-serde_json = "1"
 
 [profile.release]
 opt-level = "z"
@@ -31,3 +40,15 @@ lto = true
 codegen-units = 1
 panic = "abort"
 incremental = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[package.metadata.release]
+release = false

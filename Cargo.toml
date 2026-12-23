@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["demo"]
 
 [workspace.package]
 version = "0.8.0"
@@ -8,11 +9,19 @@ edition = "2024"
 rust-version = "1.92"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/sagikazarmark/drand-rs"
-keywords = ["drand", "randomness", "bls", "beacon", "verifiable"]
-categories = ["cryptography", "no-std", "wasm", "network-programming"]
 
 [workspace.dependencies]
-drand = { version = "0.8.0", path = "crates/drand", default-features = false }
+drand = { path = "crates/drand", version = "0.8.0", default-features = false }
+
+# The verifier builds without std. Clients and tests opt into defaults as needed.
+bytes = { version = "1", default-features = false }
+hex = { version = "0.4", default-features = false }
+http = { version = "1", default-features = false }
+reqwest = { version = "0.13", default-features = false }
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde_json = { version = "1", default-features = false }
+thiserror = { version = "2", default-features = false }
+tokio = { version = "1", features = ["time"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -27,10 +36,8 @@ broken_intra_doc_links = "deny"
 missing_crate_level_docs = "deny"
 
 [workspace.metadata.release]
-# The Release workflow commits the version bump, without a signing key.
-# sign-commit = true
-sign-tag = true
 shared-version = true
+consolidate-commits = true
 allow-branch = ["main"]
 pre-release-commit-message = "chore: release v{{version}}"
 tag-message = "Release {{version}}"
