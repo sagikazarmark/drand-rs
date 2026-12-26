@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, pkgs, ... }:
 
 let
   cwd = "${config.git.root}/demo";
@@ -10,6 +10,8 @@ in
     CF_SEND_TELEMETRY = "false";
     WRANGLER_SEND_METRICS = "false";
   };
+
+  packages = [ pkgs.caddy ];
 
   browsers.playwright = {
     enable = true;

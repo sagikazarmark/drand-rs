@@ -35,6 +35,10 @@ Open <http://127.0.0.1:8080> once the app compiles. If that port is in use,
 open the URL printed by `dx serve`. Look for a **Verified** round and a
 countdown to the next one.
 
+In the devenv shell, run `just demo e2e` or `just demo screenshots` against
+that server. To exercise the static site as CI does, run `just demo build`
+then `just demo e2e-production`. Playwright starts Caddy for the release bundle.
+
 ## How it works
 
 The Dioxus app fetches beacons directly from public relays. Rust code in
