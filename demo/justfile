@@ -2,6 +2,18 @@ set lazy
 set default-list
 set ignore-comments
 
+# Run the demo checks from the devenv project root.
+[working-directory("..")]
+ci: test build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! devenv processes status demo:serve >/dev/null 2>&1; then
+        devenv up -d demo:serve
+        trap 'devenv down' EXIT
+    fi
+    devenv processes wait
+    devenv shell -- just demo e2e
+
 [private]
 install:
     npm ci --ignore-scripts

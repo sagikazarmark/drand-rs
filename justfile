@@ -16,15 +16,10 @@ powerset := "--workspace --feature-powerset --exclude-features native-tls"
 no_reqwest := "-p drand --no-default-features --features client,tower,test-chain"
 
 # Run all CI jobs.
-ci: fmt check clippy test e2e package doc build audit deny demo::test demo::build
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if ! devenv processes status demo:serve >/dev/null 2>&1; then
-        devenv up -d demo:serve
-        trap 'devenv down' EXIT
-    fi
-    devenv processes wait
-    devenv shell -- just demo e2e
+ci: ci-lib demo::ci
+
+# Check the library workspace.
+ci-lib: fmt check clippy test e2e package doc build audit deny
 
 # Build the workspace.
 build:
