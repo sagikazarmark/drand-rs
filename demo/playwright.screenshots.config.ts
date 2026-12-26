@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import demo from "./playwright.config";
 
 function viewportProject(name: string, width: number, height: number) {
   return {
@@ -9,14 +10,18 @@ function viewportProject(name: string, width: number, height: number) {
 }
 
 export default defineConfig({
+  forbidOnly: !!process.env.CI,
+  workers: 1,
+  globalSetup: demo.globalSetup,
+  webServer: demo.webServer,
   testDir: "./e2e",
   testMatch: "screenshots.ts",
   timeout: 180_000,
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:8080",
-    channel: "chromium",
+    ...demo.use,
     colorScheme: "light",
     contextOptions: { reducedMotion: "reduce" },
+    video: "off",
   },
   projects: [
     viewportProject("mobile", 390, 844),

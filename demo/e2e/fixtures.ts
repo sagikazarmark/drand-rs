@@ -1,4 +1,5 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test as base } from "./browser-health";
 import { readFileSync } from "node:fs";
 
 function fixture(name: string) {
@@ -21,8 +22,6 @@ export function due(chain: typeof quicknet, round: number) {
 export const test = base.extend<{ relays: void }>({
   relays: [
     async ({ page }, use) => {
-      const errors: Error[] = [];
-      page.on("pageerror", (error) => errors.push(error));
       await page.clock.setFixedTime(due(quicknet, live.round));
       await page.route(/^https:\/\/(api[23]?\.drand\.sh|drand\.cloudflare\.com)\//, async (route) => {
         const url = route.request().url();
@@ -36,7 +35,6 @@ export const test = base.extend<{ relays: void }>({
         });
       });
       await use();
-      expect(errors).toEqual([]);
     },
     { auto: true },
   ],
