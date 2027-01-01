@@ -73,7 +73,7 @@ jobs:
         run: just demo test
 
   build:
-    name: Build demo
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - *checkout
