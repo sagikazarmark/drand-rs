@@ -15,7 +15,7 @@ defaults:
 # Only the preview caller grants pull-requests: write.
 jobs:
   deploy:
-    name: ${{ inputs.target }}
+    name: Cloudflare
     runs-on: ubuntu-latest
     if: >-
       (inputs.target == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main') ||
