@@ -36,8 +36,17 @@ open the URL printed by `dx serve`. Look for a **Verified** round and a
 countdown to the next one.
 
 In the devenv shell, run `just demo e2e` or `just demo screenshots` against
-that server. To exercise the static site as CI does, run `just demo build`
-then `just demo e2e-production`. Playwright starts Caddy for the release bundle.
+that server. To test the Nix-built site from a fresh checkout, run these
+commands from the repository root in the devenv shell:
+
+```bash
+just demo build
+npm ci --prefix demo --ignore-scripts
+just demo e2e-production
+```
+
+Playwright starts Caddy and uses Chromium by default. Set `E2E_BROWSER`
+to `firefox` or `webkit` to run the other CI profiles.
 
 ## How it works
 
