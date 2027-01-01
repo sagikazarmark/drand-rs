@@ -41,23 +41,15 @@ watch-assets:
 serve *args:
     dx serve --platform web --interactive false --open false "$@"
 
-# Wrangler skips custom builds for assets-only Workers.
-# Prepare the SPA for Cloudflare previews and production.
-prepare-cloudflare: install bundle
-    test -s dist/public/index.html
-
-# Package the SPA in .cloudflare/output/v1.
-build: prepare-cloudflare
-    npm exec -- cf build
-    test -s .cloudflare/output/v1/workers/default/assets/index.html
-
-# Bundle the production WebAssembly app.
-bundle: clean css
-    dx bundle --release --platform web --fullstack false --debug-symbols false --out-dir dist
-
-[private]
-clean:
-    rm -rf dist
+# Stage the Nix-built site and any Worker modules for tests and deployment.
+[working-directory("..")]
+build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(devenv build --no-tui outputs.demo | jq -er '."outputs.demo"')
+    rm -rf demo/dist
+    cp -R "$out" demo/dist
+    chmod -R u+w demo/dist
 
 # Run native tests.
 test: build-assets

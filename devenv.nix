@@ -1,18 +1,31 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
+let
+  cwd = "${config.git.root}/demo";
+  port = toString config.processes."demo:serve".ports.http.value;
+in
 {
-  imports = [ ./demo/_devenv.nix ];
-
+  cachix.pull = [ "sagikazarmark-ci" ];
   dotenv.enable = true;
 
-  # The snippet highlighter (arborium) needs a wasm-capable clang.
-  env.CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+  env = {
+    # The snippet highlighter (arborium) needs a wasm-capable clang.
+    CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+    # The end-to-end tests launch their own server.
+    RESTATE_SERVER_BIN = lib.getExe' pkgs.restate-bin "restate-server";
 
-  # The end-to-end tests launch their own server.
-  env.RESTATE_SERVER_BIN = lib.getExe' pkgs.restate-bin "restate-server";
+    PLAYWRIGHT_BASE_URL = "http://127.0.0.1:${port}";
+
+    CF_SEND_TELEMETRY = "false";
+    WRANGLER_SEND_METRICS = "false";
+    WEBKIT_EGL_VENDOR = if pkgs.stdenv.isLinux then
+      "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json" else "";
+  };
 
   packages = with pkgs; [
     just
+    actionlint
+    caddy
     jq
 
     cargo-audit
@@ -26,13 +39,64 @@
     pkg-config
   ];
 
-  languages = {
-    rust = {
+  browsers = {
+    lightpanda = {
       enable = true;
-      channel = "stable";
+      serve.enable = true;
+      serve.protocols = [ "cdp" ];
+    };
 
-      wasm.enable = true;
-      lld.enable = true;
+    playwright = {
+      enable = true;
+      packageLock = ./demo/package-lock.json;
+      browsers = [
+        "chromium"
+        "chromium-headless-shell"
+        "firefox"
+        "webkit"
+        "ffmpeg"
+      ];
     };
   };
+
+  languages.rust = {
+    enable = true;
+    channel = "stable";
+
+    wasm.enable = true;
+    lld.enable = true;
+  };
+
+  languages.javascript = {
+    enable = true;
+    npm.enable = true;
+  };
+
+  dioxus = {
+    enable = true;
+    cargoLock = ./demo/Cargo.lock;
+  };
+
+  tasks."demo:assets" = {
+    inherit cwd;
+    description = "Build the demo's stylesheet";
+    exec = "just build-assets";
+  };
+
+  processes = {
+    "demo:assets" = {
+      inherit cwd;
+      after = [ "demo:assets" ];
+      exec = "just watch-assets";
+    };
+
+    "demo:serve" = {
+      inherit cwd;
+      after = [ "devenv:processes:demo:assets@started" ];
+      ports.http.allocate = 8080;
+      exec = "just serve --port ${port}";
+    };
+  };
+
+  outputs.demo = import ./demo/default.nix { inherit config pkgs; };
 }

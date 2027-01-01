@@ -54,7 +54,8 @@ test("switching to Default verifies a chained beacon", async ({ page }) => {
   await expect(page.getByText(`Valid signature for round #${chained.round}.`)).toBeVisible();
 });
 
-test("the source and verified randomness are copyable", async ({ page, context }) => {
+test("the source and verified randomness are copyable", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Granting clipboard-read/write requires Chromium.");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   await page.getByRole("button", { name: "Copy randomness" }).click();
