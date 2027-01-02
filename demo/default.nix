@@ -16,6 +16,7 @@ let
         ./assets
         ./package-lock.json
         ./package.json
+        ./index.html
         ./src
         ./style.css
       ];
