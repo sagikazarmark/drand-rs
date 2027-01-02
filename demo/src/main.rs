@@ -14,6 +14,12 @@ use drand::{
 use feed::{View, parse_round, use_feed};
 use tools::Tools;
 
+#[used]
+static STYLE: Asset = asset!(
+    "/assets/style.css",
+    AssetOptions::css().with_static_head(true)
+);
+
 fn main() {
     dioxus::launch(App);
 }
@@ -26,7 +32,6 @@ fn App() -> Element {
         _ => chains::default(),
     };
     rsx! {
-        document::Stylesheet { href: asset!("/assets/style.css") }
         document::Link { rel: "icon", href: asset!("/assets/mark.svg") }
         Header {}
         main { class: "wrap", id: "main-content",
