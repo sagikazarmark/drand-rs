@@ -26,7 +26,6 @@ fn App() -> Element {
         _ => chains::default(),
     };
     rsx! {
-        document::Title { "Randomness explorer · drand-rs" }
         document::Stylesheet { href: asset!("/assets/style.css") }
         document::Link { rel: "icon", href: asset!("/assets/mark.svg") }
         Header {}
