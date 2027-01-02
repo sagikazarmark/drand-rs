@@ -11,6 +11,7 @@ let
         ../crates
         ./Cargo.lock
         ./Cargo.toml
+        ./Dioxus.toml
         ./README.md
         ./assets
         ./package-lock.json
